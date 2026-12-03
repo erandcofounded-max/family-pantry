@@ -60,7 +60,10 @@ function writeLocal(items: HouseholdItem[]) {
   try {
     window.localStorage.setItem(LOCAL_KEY, JSON.stringify(items));
   } catch {
-    // Storage may be full or blocked; the in-memory view still works.
+    // Never pretend a change was saved when the browser refused to store it.
+    throw new Error(
+      "This browser is out of space for photos. Try a smaller photo, or add the item without a picture.",
+    );
   }
 }
 
@@ -143,7 +146,7 @@ export async function addItem(input: NewItemInput): Promise<HouseholdItem> {
 /* Photos                                                              */
 /* ------------------------------------------------------------------ */
 
-async function shrinkPhoto(file: File, maxEdge = 1000): Promise<Blob> {
+async function shrinkPhoto(file: File, maxEdge = 1000, quality = 0.82): Promise<Blob> {
   if (!file.type.startsWith("image/")) {
     throw new Error("Please choose a photo file.");
   }
@@ -171,7 +174,7 @@ async function shrinkPhoto(file: File, maxEdge = 1000): Promise<Blob> {
   bitmap.close?.();
 
   const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", 0.82),
+    canvas.toBlob(resolve, "image/jpeg", quality),
   );
   if (!blob) throw new Error("This browser could not prepare the photo.");
   return blob;
@@ -187,10 +190,11 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export async function uploadItemPhoto(file: File): Promise<string> {
-  const blob = await shrinkPhoto(file);
   const supabase = getClient();
 
-  // Demo mode keeps the picture inside this browser.
+  // Demo mode keeps the picture inside this browser, so it has to stay small
+  // enough for the whole inventory to fit in a few megabytes of storage.
+  const blob = await shrinkPhoto(file, supabase ? 1000 : 420, supabase ? 0.82 : 0.7);
   if (!supabase) return blobToDataUrl(blob);
 
   const path = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.jpg`;
