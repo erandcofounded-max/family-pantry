@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Illustration of a sack of jasmine rice">
+  <rect width="512" height="512" fill="#F0EEE9"/>
+  <ellipse cx="256" cy="446" rx="116" ry="22" fill="#E4E0D8"/>
+  <path d="M190 200h132c14 66 22 148 8 208H182c-14-60-6-142 8-208z" fill="#E7DCC5"/>
+  <path d="M190 200h132l-8 26H198z" fill="#D8C9AD"/>
+  <path d="M196 204c8-40 112-40 120 0z" fill="#D8C7A6"/>
+  <rect x="228" y="182" width="56" height="20" rx="8" fill="#B08954"/>
+  <circle cx="256" cy="306" r="62" fill="#FBF6E9"/>
+  <ellipse cx="236" cy="290" rx="8" ry="4" fill="#C9B27F" transform="rotate(-28 236 290)"/>
+  <ellipse cx="266" cy="286" rx="8" ry="4" fill="#C9B27F" transform="rotate(18 266 286)"/>
+  <ellipse cx="248" cy="314" rx="8" ry="4" fill="#C9B27F" transform="rotate(-12 248 314)"/>
+  <ellipse cx="278" cy="312" rx="8" ry="4" fill="#C9B27F" transform="rotate(30 278 312)"/>
+  <ellipse cx="244" cy="336" rx="8" ry="4" fill="#C9B27F" transform="rotate(8 244 336)"/>
+  <ellipse cx="276" cy="338" rx="8" ry="4" fill="#C9B27F" transform="rotate(-24 276 338)"/>
+</svg>

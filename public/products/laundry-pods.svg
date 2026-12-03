@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Illustration of a jar of laundry pods">
+  <rect width="512" height="512" fill="#F0EEE9"/>
+  <ellipse cx="256" cy="448" rx="106" ry="20" fill="#E4E0D8"/>
+  <rect x="176" y="188" width="160" height="242" rx="32" fill="#E6F0EA" opacity="0.9"/>
+  <rect x="176" y="188" width="160" height="242" rx="32" fill="none" stroke="#B7CFC2" stroke-width="6"/>
+  <rect x="172" y="150" width="168" height="48" rx="16" fill="#2E6F40"/>
+  <rect x="196" y="166" width="120" height="8" rx="4" fill="#FFFFFF" opacity="0.25"/>
+  <circle cx="222" cy="266" r="26" fill="#E0743D"/>
+  <path d="M196 266a26 26 0 0 1 26-26v52a26 26 0 0 1-26-26z" fill="#F09A68"/>
+  <circle cx="292" cy="292" r="30" fill="#4C7FB0"/>
+  <path d="M262 292a30 30 0 0 1 30-30v60a30 30 0 0 1-30-30z" fill="#7BA6CE"/>
+  <circle cx="228" cy="348" r="28" fill="#D9A441"/>
+  <path d="M200 348a28 28 0 0 1 28-28v56a28 28 0 0 1-28-28z" fill="#EDC274"/>
+  <circle cx="298" cy="372" r="24" fill="#8FBF9F"/>
+  <path d="M274 372a24 24 0 0 1 24-24v48a24 24 0 0 1-24-24z" fill="#B5D5C0"/>
+  <rect x="196" y="210" width="12" height="60" rx="6" fill="#FFFFFF" opacity="0.5"/>
+</svg>

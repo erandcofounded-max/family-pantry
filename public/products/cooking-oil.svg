@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Illustration of a bottle of cooking oil">
+  <rect width="512" height="512" fill="#F0EEE9"/>
+  <ellipse cx="256" cy="446" rx="98" ry="20" fill="#E4E0D8"/>
+  <rect x="234" y="150" width="44" height="62" fill="#E9B949"/>
+  <rect x="226" y="126" width="60" height="30" rx="8" fill="#2E6F40"/>
+  <path d="M210 212h92c22 26 36 60 36 96v88c0 20-16 36-36 36h-92c-20 0-36-16-36-36v-88c0-36 14-70 36-96z" fill="#E9B949"/>
+  <path d="M174 330h164v66c0 20-16 36-36 36h-92c-20 0-36-16-36-36z" fill="#DDA93B"/>
+  <rect x="208" y="266" width="96" height="112" rx="12" fill="#FBF7EE"/>
+  <path d="M232 340c14-22 34-38 52-44" stroke="#5C7A46" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <ellipse cx="240" cy="330" rx="14" ry="8" fill="#8FBF9F" transform="rotate(-34 240 330)"/>
+  <ellipse cx="264" cy="310" rx="14" ry="8" fill="#5C7A46" transform="rotate(-34 264 310)"/>
+  <circle cx="286" cy="302" r="7" fill="#2E6F40"/>
+  <rect x="192" y="246" width="10" height="140" rx="5" fill="#FFFFFF" opacity="0.35"/>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Illustration of a bag of dry dog food">
+  <rect width="512" height="512" fill="#F0EEE9"/>
+  <ellipse cx="256" cy="450" rx="128" ry="22" fill="#E4E0D8"/>
+  <path d="M162 148l20 288a16 16 0 0 0 16 15h116a16 16 0 0 0 16-15l20-288z" fill="#D9B98C"/>
+  <path d="M162 148h188l6 52H156z" fill="#C9A473"/>
+  <rect x="148" y="120" width="216" height="34" rx="10" fill="#B98F5D"/>
+  <rect x="176" y="238" width="160" height="132" rx="18" fill="#FBF7EE"/>
+  <circle cx="256" cy="286" r="20" fill="#8A5A2B"/>
+  <circle cx="228" cy="262" r="10" fill="#8A5A2B"/>
+  <circle cx="256" cy="250" r="10" fill="#8A5A2B"/>
+  <circle cx="284" cy="262" r="10" fill="#8A5A2B"/>
+  <path d="M236 330h40a10 10 0 0 1 0 20h-40a10 10 0 0 1 0-20z" fill="#D9B98C"/>
+  <circle cx="224" cy="340" r="12" fill="#D9B98C"/>
+  <circle cx="288" cy="340" r="12" fill="#D9B98C"/>
+</svg>

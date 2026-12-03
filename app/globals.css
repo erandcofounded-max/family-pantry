@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  @apply bg-cream text-ink font-sans antialiased;
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+button,
+a,
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid #1c1c1e;
+  outline-offset: 3px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* A big, obvious checkbox for the supermarket aisle. */
+.big-check {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 2rem;
+  width: 2rem;
+  flex: none;
+  border-radius: 0.6rem;
+  border: 2px solid #c9c4ba;
+  background: #ffffff;
+  display: grid;
+  place-content: center;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.big-check::after {
+  content: "";
+  width: 0.7rem;
+  height: 0.35rem;
+  border-left: 3px solid #ffffff;
+  border-bottom: 3px solid #ffffff;
+  transform: rotate(-45deg) translateY(-1px);
+  opacity: 0;
+}
+
+.big-check:checked {
+  background: #2e6f40;
+  border-color: #2e6f40;
+}
+
+.big-check:checked::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

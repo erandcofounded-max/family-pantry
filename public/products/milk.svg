@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Illustration of a carton of fresh milk">
+  <rect width="512" height="512" fill="#F0EEE9"/>
+  <ellipse cx="256" cy="448" rx="98" ry="20" fill="#E4E0D8"/>
+  <path d="M180 206l76-62 76 62v206a14 14 0 0 1-14 14H194a14 14 0 0 1-14-14z" fill="#FBF8EF"/>
+  <path d="M180 206l76-62 76 62z" fill="#F1EBDD"/>
+  <path d="M256 144v62" stroke="#DCD5C5" stroke-width="4"/>
+  <path d="M180 206h152" stroke="#DCD5C5" stroke-width="4"/>
+  <rect x="180" y="280" width="152" height="62" fill="#D9A441"/>
+  <path d="M256 292c12 16 20 26 20 38a20 20 0 1 1-40 0c0-12 8-22 20-38z" fill="#FBF8EF"/>
+  <rect x="200" y="372" width="112" height="10" rx="5" fill="#DCD5C5"/>
+  <rect x="216" y="392" width="80" height="10" rx="5" fill="#E8E3D7"/>
+  <rect x="192" y="230" width="10" height="180" rx="5" fill="#FFFFFF" opacity="0.7"/>
+</svg>

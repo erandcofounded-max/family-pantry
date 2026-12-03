@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Illustration of rolls of toilet paper">
+  <rect width="512" height="512" fill="#F0EEE9"/>
+  <ellipse cx="256" cy="446" rx="118" ry="22" fill="#E4E0D8"/>
+  <rect x="240" y="146" width="132" height="150" rx="26" fill="#FFFFFF" stroke="#DCD7CC" stroke-width="5"/>
+  <ellipse cx="306" cy="172" rx="66" ry="24" fill="#F6F2E9"/>
+  <ellipse cx="306" cy="172" rx="22" ry="9" fill="#E2DDD1"/>
+  <rect x="164" y="248" width="176" height="188" rx="30" fill="#FFFFFF" stroke="#DCD7CC" stroke-width="5"/>
+  <ellipse cx="252" cy="278" rx="88" ry="28" fill="#F6F2E9"/>
+  <ellipse cx="252" cy="278" rx="28" ry="10" fill="#E2DDD1"/>
+  <path d="M322 300v104" stroke="#EDE9DF" stroke-width="6" stroke-linecap="round"/>
+  <path d="M188 300v104" stroke="#F4F0E7" stroke-width="6" stroke-linecap="round"/>
+  <path d="M340 300c18 10 18 42 0 52" stroke="#EDE9DF" stroke-width="6" stroke-linecap="round" fill="none"/>
+</svg>
