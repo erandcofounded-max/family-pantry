@@ -1,8 +1,9 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { CATEGORIES, customCategory, findCategory, normalizeCategoryLabel } from "./categories";
 import { SEED_ITEMS } from "./seed-data";
-import type { HouseholdItem, ItemEvent, ItemStatus, NewItemInput } from "./types";
+import type { HouseholdItem, ItemDeletion, ItemStatus, NewItemInput, PantryCategory, PantryEvent } from "./types";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
@@ -11,6 +12,10 @@ export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
 export const IMAGE_BUCKET = "product-images";
 const TABLE = "household_items";
+const CATEGORY_TABLE = "household_categories";
+const CATEGORY_KEY = "family-pantry-categories-v1";
+const ITEM_COLUMNS = "id,name,category,status,image_url,updated_by,updated_at";
+const MIGRATION_MESSAGE = "Set up the pantry database update before using custom categories or removing items.";
 const LOCAL_KEY = "family-pantry-items-v1";
 const CHANNEL_NAME = "family-pantry-live";
 
@@ -33,7 +38,7 @@ function getChannel(): BroadcastChannel | null {
   return broadcastChannel;
 }
 
-function broadcast(event: ItemEvent) {
+function broadcast(event: PantryEvent) {
   getChannel()?.postMessage(event);
 }
 
@@ -67,6 +72,76 @@ function writeLocal(items: HouseholdItem[]) {
   }
 }
 
+function readLocalCategories(): PantryCategory[] {
+  const raw = window.localStorage.getItem(CATEGORY_KEY);
+  if (!raw) return [];
+  const rows: unknown = JSON.parse(raw);
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter((row): row is { id: string; label: string } =>
+      typeof row?.id === "string" && row.id.startsWith("custom-") && typeof row.label === "string"
+    )
+    .map((row) => customCategory(row.id, row.label));
+}
+
+function makeCategoryId(): string {
+  return "custom-" + (globalThis.crypto?.randomUUID?.() ?? (
+    Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12)
+  ));
+}
+
+function missingCategoryTable(error: { code?: string } | null): boolean {
+  return error?.code === "42P01" || error?.code === "PGRST205";
+}
+
+export async function fetchCategories(): Promise<PantryCategory[] | null> {
+  const supabase = getClient();
+  if (!supabase) return readLocalCategories();
+
+  const { data, error } = await supabase.from(CATEGORY_TABLE).select("id,label");
+  if (missingCategoryTable(error)) return null;
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .filter((row) => typeof row.id === "string" && row.id.startsWith("custom-") && typeof row.label === "string")
+    .map((row) => customCategory(row.id, row.label));
+}
+
+export async function createCategory(input: string): Promise<{ category: PantryCategory; created: boolean }> {
+  const label = normalizeCategoryLabel(input);
+  const existing = await fetchCategories();
+  if (!existing) throw new Error(MIGRATION_MESSAGE);
+  const found = findCategory([...CATEGORIES, ...existing], label);
+  if (found) return { category: found, created: false };
+
+  const id = makeCategoryId();
+  const option = customCategory(id, label);
+  const supabase = getClient();
+
+  if (!supabase) {
+    try {
+      // Read again immediately before the synchronous write for changes from another tab.
+      const current = readLocalCategories();
+      const duplicate = findCategory(current, label);
+      if (duplicate) return { category: duplicate, created: false };
+      window.localStorage.setItem(CATEGORY_KEY, JSON.stringify([...current, option]));
+    } catch {
+      throw new Error("The category could not be saved to this browser.");
+    }
+
+    broadcast({ type: "CATEGORY", category: option });
+    return { category: option, created: true };
+  }
+
+  const { data, error } = await supabase.from(CATEGORY_TABLE).insert({ id, label }).select("id,label").single();
+  if (error?.code === "23505") {
+    const fresh = await fetchCategories();
+    const duplicate = findCategory([...CATEGORIES, ...(fresh ?? [])], label);
+    if (duplicate) return { category: duplicate, created: false };
+  }
+  if (error) throw new Error(error.message);
+  return { category: customCategory(data.id, data.label), created: true };
+}
+
 /* ------------------------------------------------------------------ */
 /* Reads and writes                                                    */
 /* ------------------------------------------------------------------ */
@@ -75,13 +150,21 @@ export async function fetchItems(): Promise<HouseholdItem[]> {
   const supabase = getClient();
   if (!supabase) return readLocal();
 
-  const { data, error } = await supabase
+  let result = await supabase
     .from(TABLE)
-    .select("id,name,category,status,image_url,updated_by,updated_at")
+    .select(ITEM_COLUMNS)
+    .is("deleted_at", null)
     .order("updated_at", { ascending: false });
 
-  if (error) throw new Error(error.message);
-  return (data ?? []) as HouseholdItem[];
+  // Keep existing inventory usable until the additive migration is installed.
+  if (result.error?.code === "42703") {
+    result = await supabase
+      .from(TABLE)
+      .select(ITEM_COLUMNS)
+      .order("updated_at", { ascending: false });
+  }
+  if (result.error) throw new Error(result.error.message);
+  return (result.data ?? []) as HouseholdItem[];
 }
 
 export async function updateItemStatus(id: string, status: ItemStatus): Promise<HouseholdItem> {
@@ -104,15 +187,25 @@ export async function updateItemStatus(id: string, status: ItemStatus): Promise<
     return updated;
   }
 
-  const { data, error } = await supabase
+  let result = await supabase
     .from(TABLE)
     .update(changes)
     .eq("id", id)
-    .select()
-    .single();
+    .is("deleted_at", null)
+    .select(ITEM_COLUMNS)
+    .maybeSingle();
 
-  if (error) throw new Error(error.message);
-  return data as HouseholdItem;
+  if (result.error?.code === "42703") {
+    result = await supabase
+      .from(TABLE)
+      .update(changes)
+      .eq("id", id)
+      .select(ITEM_COLUMNS)
+      .maybeSingle();
+  }
+  if (result.error) throw new Error(result.error.message);
+  if (!result.data) throw new Error("That item is no longer in the list.");
+  return result.data as HouseholdItem;
 }
 
 export async function addItem(input: NewItemInput): Promise<HouseholdItem> {
@@ -139,6 +232,62 @@ export async function addItem(input: NewItemInput): Promise<HouseholdItem> {
 
   const { data, error } = await supabase.from(TABLE).insert(row).select().single();
   if (error) throw new Error(error.message);
+  return data as HouseholdItem;
+}
+
+export async function deleteItem(item: HouseholdItem): Promise<ItemDeletion> {
+  const supabase = getClient();
+  const deletedAt = new Date().toISOString();
+
+  if (!supabase) {
+    const items = readLocal();
+    const original = items.find((entry) => entry.id === item.id);
+    if (!original) throw new Error("That item is no longer in the list.");
+    // This is browser-only demo data. Keep the original in memory for Undo,
+    // but free any space its saved photo occupied in localStorage.
+    writeLocal(items.filter((entry) => entry.id !== item.id));
+    broadcast({ type: "DELETE", id: item.id });
+    return { item: original, deletedAt };
+  }
+
+  // Archive instead of granting anonymous SQL DELETE or dropping the photo.
+  const { data, error } = await supabase
+    .from(TABLE)
+    .update({ deleted_at: deletedAt })
+    .eq("id", item.id)
+    .is("deleted_at", null)
+    .select("id,deleted_at")
+    .maybeSingle();
+
+  if (error?.code === "42703" || error?.code === "PGRST204") throw new Error(MIGRATION_MESSAGE);
+  if (error) throw new Error(error.message);
+  if (!data?.deleted_at) throw new Error("That item is no longer in the list.");
+  return { item, deletedAt: data.deleted_at };
+}
+
+export async function restoreItem(deletion: ItemDeletion): Promise<HouseholdItem> {
+  const supabase = getClient();
+  const { item, deletedAt } = deletion;
+  if (!supabase) {
+    const items = readLocal();
+    const existing = items.find((entry) => entry.id === item.id);
+    if (existing) return existing;
+    const restored = { ...item, deleted_at: null };
+    writeLocal([restored, ...items]);
+    broadcast({ type: "INSERT", item: restored });
+    return restored;
+  }
+
+  const { data, error } = await supabase
+    .from(TABLE)
+    .update({ deleted_at: null })
+    .eq("id", item.id)
+    .eq("deleted_at", deletedAt)
+    .select(ITEM_COLUMNS)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("The item changed on another device and could not be restored.");
   return data as HouseholdItem;
 }
 
@@ -212,13 +361,13 @@ export async function uploadItemPhoto(file: File): Promise<string> {
 /* Realtime                                                            */
 /* ------------------------------------------------------------------ */
 
-export function subscribeToItems(onEvent: (event: ItemEvent) => void): () => void {
+export function subscribeToPantry(onEvent: (event: PantryEvent) => void): () => void {
   const supabase = getClient();
 
   if (!supabase) {
     const channel = getChannel();
     if (!channel) return () => {};
-    const handler = (message: MessageEvent<ItemEvent>) => {
+    const handler = (message: MessageEvent<PantryEvent>) => {
       if (message.data && typeof message.data === "object") onEvent(message.data);
     };
     channel.addEventListener("message", handler);
@@ -237,12 +386,30 @@ export function subscribeToItems(onEvent: (event: ItemEvent) => void): () => voi
         }
         const item = payload.new as HouseholdItem;
         if (!item?.id) return;
+        if (item.deleted_at) {
+          onEvent({ type: "DELETE", id: item.id });
+          return;
+        }
         onEvent({ type: payload.eventType === "INSERT" ? "INSERT" : "UPDATE", item });
+      },
+    )
+    .subscribe();
+  const categoryChannel = supabase
+    .channel("household-categories-feed")
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: CATEGORY_TABLE },
+      (payload) => {
+        const row = payload.new as { id?: string; label?: string };
+        if (row.id?.startsWith("custom-") && typeof row.label === "string") {
+          onEvent({ type: "CATEGORY", category: customCategory(row.id, row.label) });
+        }
       },
     )
     .subscribe();
 
   return () => {
     void supabase.removeChannel(channel);
+    void supabase.removeChannel(categoryChannel);
   };
 }

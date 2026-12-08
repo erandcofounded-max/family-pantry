@@ -1,49 +1,48 @@
-import type { CategoryId, ItemStatus } from "./types";
+import type { CategoryId, ItemStatus, PantryCategory } from "./types";
 
-export const CATEGORIES: {
-  id: CategoryId;
-  label: string;
-  emoji: string;
-  placeholder: string;
-}[] = [
-  {
-    id: "groceries",
-    label: "Groceries & Pantry",
-    emoji: "🥫",
-    placeholder: "Dry goods, rice, oil, coffee",
-  },
-  {
-    id: "fridge",
-    label: "Fridge & Dairy",
-    emoji: "🥛",
-    placeholder: "Milk, eggs, butter, cheese",
-  },
-  {
-    id: "cleaning",
-    label: "Cleaning & Laundry",
-    emoji: "🧽",
-    placeholder: "Dish soap, laundry pods, spray",
-  },
-  {
-    id: "bathroom",
-    label: "Bathroom & Toiletries",
-    emoji: "🧻",
-    placeholder: "Toilet paper, soap, toothpaste",
-  },
-  {
-    id: "pet",
-    label: "Pet / Dog Food",
-    emoji: "🐕",
-    placeholder: "Dog food, treats, litter",
-  },
+export const CATEGORIES: PantryCategory[] = [
+  { id: "groceries", label: "Groceries & Pantry", emoji: "🥫" },
+  { id: "fridge", label: "Fridge & Dairy", emoji: "🥛" },
+  { id: "cleaning", label: "Cleaning & Laundry", emoji: "🧽" },
+  { id: "bathroom", label: "Bathroom & Toiletries", emoji: "🧻" },
+  { id: "pet", label: "Pet / Dog Food", emoji: "🐕" },
 ];
 
-export const CATEGORY_MAP = Object.fromEntries(
-  CATEGORIES.map((category) => [category.id, category]),
-) as Record<CategoryId, (typeof CATEGORIES)[number]>;
+export const CATEGORY_NAME_LIMIT = 48;
+const CATEGORY_CONTROL = /[\p{Cc}\p{Cf}]/u;
 
-export function categoryLabel(id: CategoryId): string {
-  return CATEGORY_MAP[id]?.label ?? "Other";
+export function normalizeCategoryLabel(input: string): string {
+  if (CATEGORY_CONTROL.test(input)) {
+    throw new Error("Use a single line for the category name.");
+  }
+  const label = input.trim().replace(/\s+/g, " ");
+  if (!label) throw new Error("Type a name for the new category.");
+  if (Array.from(label).length > CATEGORY_NAME_LIMIT) {
+    throw new Error("Category names can be up to 48 characters.");
+  }
+  if (label.toLowerCase() === "all items") {
+    throw new Error("All Items is reserved for the inventory filter.");
+  }
+  return label;
+}
+
+export function findCategory(categories: PantryCategory[], label: string): PantryCategory | undefined {
+  return categories.find((category) => category.label.toLowerCase() === label.toLowerCase());
+}
+
+export function customCategory(id: CategoryId, label: string): PantryCategory {
+  return { id, label, emoji: "📦" };
+}
+
+export function pantryCategories(custom: PantryCategory[]): PantryCategory[] {
+  return [
+    ...CATEGORIES,
+    ...[...custom].sort((a, b) => a.label.localeCompare(b.label)),
+  ];
+}
+
+export function categoryLabel(id: CategoryId, categories: PantryCategory[] = CATEGORIES): string {
+  return categories.find((category) => category.id === id)?.label ?? "Other";
 }
 
 export const STATUS_META: Record<

@@ -6,19 +6,24 @@ import BottomNav, { type TabId } from "@/components/BottomNav";
 import ItemCard from "@/components/ItemCard";
 import PinGate, { UNLOCK_KEY } from "@/components/PinGate";
 import ShoppingList from "@/components/ShoppingList";
+import Sheet from "@/components/Sheet";
 import StatusSheet from "@/components/StatusSheet";
 import UrgentSection from "@/components/UrgentSection";
-import { CATEGORIES, categoryLabel } from "@/lib/categories";
+import { categoryLabel, pantryCategories } from "@/lib/categories";
 import {
   addItem,
+  createCategory,
+  deleteItem,
+  fetchCategories,
   fetchItems,
   isSupabaseConfigured,
-  subscribeToItems,
+  restoreItem,
+  subscribeToPantry,
   updateItemStatus,
 } from "@/lib/store";
-import type { CategoryId, HouseholdItem, ItemStatus, NewItemInput } from "@/lib/types";
+import type { CategoryId, HouseholdItem, ItemDeletion, ItemStatus, NewItemInput, PantryCategory } from "@/lib/types";
 
-type Toast = { message: string; tone: "success" | "error" };
+type Toast = { message: string; tone: "success" | "error"; deletion?: ItemDeletion };
 
 function upsert(items: HouseholdItem[], item: HouseholdItem): HouseholdItem[] {
   const index = items.findIndex((existing) => existing.id === item.id);
@@ -50,6 +55,10 @@ export default function HomePage() {
 
 function HouseholdApp() {
   const [items, setItems] = useState<HouseholdItem[]>([]);
+  const [customCategories, setCustomCategories] = useState<PantryCategory[] | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<HouseholdItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const categories = useMemo(() => pantryCategories(customCategories ?? []), [customCategories]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("inventory");
@@ -69,11 +78,37 @@ function HouseholdApp() {
     itemsRef.current = items;
   }, [items]);
 
+  const addCategoryToView = useCallback((nextCategory: PantryCategory) => {
+    if (!nextCategory.id.startsWith("custom-")) return;
+    setCustomCategories((current) => [
+      ...(current ?? []).filter((entry) => entry.id !== nextCategory.id),
+      nextCategory,
+    ]);
+  }, []);
+
+  const removeFromView = useCallback((id: string) => {
+    setItems((current) => current.filter((item) => item.id !== id));
+    setActiveItem((current) => current?.id === id ? null : current);
+    setDeleteTarget((current) => current?.id === id ? null : current);
+    setAlertItem((current) => current?.id === id ? null : current);
+    setChecked((current) => {
+      if (!current.has(id)) return current;
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      setItems(await fetchItems());
+      const [loadedItems, loadedCategories] = await Promise.all([
+        fetchItems(),
+        fetchCategories().catch(() => null),
+      ]);
+      setItems(loadedItems);
+      setCustomCategories(loadedCategories);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Something went wrong.");
     } finally {
@@ -87,9 +122,13 @@ function HouseholdApp() {
 
   // Live changes from the other phones and tablets in the house.
   useEffect(() => {
-    return subscribeToItems((event) => {
+    return subscribeToPantry((event) => {
+      if (event.type === "CATEGORY") {
+        addCategoryToView(event.category);
+        return;
+      }
       if (event.type === "DELETE") {
-        setItems((current) => current.filter((item) => item.id !== event.id));
+        removeFromView(event.id);
         return;
       }
 
@@ -103,7 +142,7 @@ function HouseholdApp() {
 
       setItems((current) => upsert(current, item));
     });
-  }, []);
+  }, [addCategoryToView, removeFromView]);
 
   useEffect(() => {
     if (!alertItem) return;
@@ -113,7 +152,7 @@ function HouseholdApp() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 5000);
+    const timer = window.setTimeout(() => setToast(null), toast.deletion ? 30000 : 5000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -126,12 +165,14 @@ function HouseholdApp() {
   const sorted = useMemo(
     () =>
       [...items].sort((a, b) => {
+        const aIndex = categories.findIndex((entry) => entry.id === a.category);
+        const bIndex = categories.findIndex((entry) => entry.id === b.category);
         const categoryDelta =
-          CATEGORIES.findIndex((entry) => entry.id === a.category) -
-          CATEGORIES.findIndex((entry) => entry.id === b.category);
+          (aIndex === -1 ? categories.length : aIndex) -
+          (bIndex === -1 ? categories.length : bIndex);
         return categoryDelta !== 0 ? categoryDelta : a.name.localeCompare(b.name);
       }),
-    [items],
+    [items, categories],
   );
 
   const outItems = sorted.filter((item) => item.status === "out");
@@ -172,6 +213,49 @@ function HouseholdApp() {
     setCategory("all");
     setTab("inventory");
     setToast({ message: `${created.name} was added to the pantry.`, tone: "success" });
+  };
+
+  const handleCreateCategory = async (label: string) => {
+    const result = await createCategory(label);
+    addCategoryToView(result.category);
+    return result;
+  };
+
+  const requestDelete = (item: HouseholdItem) => {
+    setDeleteError(null);
+    setDeleteTarget(item);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget || saving) return;
+    setDeleteError(null);
+    setSaving(true);
+    const item = deleteTarget;
+    try {
+      const deletion = await deleteItem(item);
+      removeFromView(item.id);
+      setToast({ message: `${item.name} was removed from the pantry.`, tone: "success", deletion });
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Could not remove the item.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUndo = async (deletion: ItemDeletion) => {
+    if (saving) return;
+    setSaving(true);
+    const { item } = deletion;
+    ownUpdates.current.set(item.id, Date.now());
+    try {
+      const restored = await restoreItem(deletion);
+      setItems((current) => upsert(current, restored));
+      setToast({ message: `${restored.name} was restored.`, tone: "success" });
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : "Could not restore the item.", tone: "error" });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const toggleChecked = (id: string) => {
@@ -299,6 +383,16 @@ function HouseholdApp() {
             <p className="flex-1 text-[16px] font-semibold leading-snug text-ink">
               {toast.message}
             </p>
+            {toast.deletion ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => { if (toast.deletion) void handleUndo(toast.deletion); }}
+                className="min-h-[44px] shrink-0 rounded-xl px-2 font-bold text-ink underline hover:bg-stone disabled:opacity-50"
+              >
+                Undo
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setToast(null)}
@@ -355,7 +449,7 @@ function HouseholdApp() {
               </div>
             </header>
 
-            <UrgentSection items={outItems} onOpen={setActiveItem} />
+            <UrgentSection items={outItems} categories={categories} onOpen={setActiveItem} />
 
             <div className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-1">
               <button
@@ -370,7 +464,7 @@ function HouseholdApp() {
               >
                 <span aria-hidden="true">🏠</span> All Items
               </button>
-              {CATEGORIES.map((entry) => (
+              {categories.map((entry) => (
                 <button
                   key={entry.id}
                   type="button"
@@ -400,7 +494,7 @@ function HouseholdApp() {
 
             <div className="mt-6 flex items-baseline justify-between gap-3">
               <h2 className="font-display text-[24px] font-bold text-ink">
-                {category === "all" ? "Everything at home" : categoryLabel(category)}
+                {category === "all" ? "Everything at home" : categoryLabel(category, categories)}
               </h2>
               {!loading && !loadError ? (
                 <p className="text-[15px] text-muted">
@@ -449,11 +543,17 @@ function HouseholdApp() {
             ) : (
               <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
                 {filtered.map((item) => (
-                  <ItemCard key={item.id} item={item} onOpen={setActiveItem} />
+                  <ItemCard key={item.id} item={item} categories={categories}
+                    onOpen={setActiveItem} onDelete={customCategories !== null ? requestDelete : undefined} />
                 ))}
               </div>
             )}
 
+            {isSupabaseConfigured && !loading && !loadError && customCategories === null ? (
+              <p className="mt-8 rounded-2xl border border-line bg-stone/70 p-4 text-[14px] leading-relaxed text-muted">
+                The pantry database update is required to add custom categories or remove items.
+              </p>
+            ) : null}
             {!isSupabaseConfigured ? (
               <p className="mt-8 rounded-2xl border border-line bg-stone/70 p-4 text-[14px] leading-relaxed text-muted">
                 <strong className="font-bold text-ink">Demo mode.</strong> Changes are saved in
@@ -465,6 +565,7 @@ function HouseholdApp() {
         ) : (
           <ShoppingList
             items={sorted}
+            categories={categories}
             checked={checked}
             restocking={restocking}
             onToggle={toggleChecked}
@@ -477,15 +578,37 @@ function HouseholdApp() {
       <BottomNav tab={tab} buyCount={buyCount} onChange={changeTab} />
 
       <StatusSheet
-        item={activeItem}
+        item={deleteTarget ? null : activeItem}
+        categories={categories}
         busy={saving}
+        onDelete={customCategories !== null ? requestDelete : undefined}
         onClose={() => setActiveItem(null)}
         onSelect={(status) => {
           if (activeItem) void handleStatus(activeItem, status);
         }}
       />
 
-      <AddItemSheet open={addOpen} onClose={() => setAddOpen(false)} onAdd={handleAdd} />
+      <AddItemSheet open={addOpen} categories={categories} onClose={() => setAddOpen(false)}
+        onAdd={handleAdd} onCreateCategory={customCategories !== null ? handleCreateCategory : undefined} />
+
+      <Sheet open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)}
+        dismissible={!saving} eyebrow="Pantry inventory" title="Delete item?">
+        <p className="text-[17px] leading-relaxed text-muted">
+          Remove <strong className="text-ink">{deleteTarget?.name}</strong> from the pantry and shopping list?
+          Other items won&apos;t change.
+        </p>
+        {deleteError ? <p className="mt-3 font-semibold text-brand-redInk" role="alert">{deleteError}</p> : null}
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <button type="button" disabled={saving} onClick={() => setDeleteTarget(null)}
+            className="min-h-[52px] rounded-2xl border-2 border-line bg-white px-3 font-bold hover:bg-stone disabled:opacity-50">
+            Keep item
+          </button>
+          <button type="button" disabled={saving} onClick={() => void handleDelete()}
+            className="min-h-[52px] rounded-2xl bg-brand-red px-3 font-bold text-white hover:bg-brand-redInk disabled:opacity-60">
+            {saving ? "Removing…" : "Delete item"}
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 }

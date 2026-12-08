@@ -2,7 +2,7 @@
 
 import { categoryLabel, STATUS_META } from "@/lib/categories";
 import { formatUpdated } from "@/lib/format";
-import type { HouseholdItem, ItemStatus } from "@/lib/types";
+import type { HouseholdItem, ItemStatus, PantryCategory } from "@/lib/types";
 import Sheet from "./Sheet";
 
 const OPTIONS: {
@@ -36,14 +36,16 @@ interface StatusSheetProps {
   busy: boolean;
   onClose: () => void;
   onSelect: (status: ItemStatus) => void;
+  onDelete?: (item: HouseholdItem) => void;
+  categories: PantryCategory[];
 }
 
-export default function StatusSheet({ item, busy, onClose, onSelect }: StatusSheetProps) {
+export default function StatusSheet({ item, busy, onClose, onSelect, onDelete, categories }: StatusSheetProps) {
   if (!item) return null;
   const current = STATUS_META[item.status];
 
   return (
-    <Sheet open onClose={onClose} eyebrow={categoryLabel(item.category)} title={item.name}>
+    <Sheet open onClose={onClose} dismissible={!busy} eyebrow={categoryLabel(item.category, categories)} title={item.name}>
       <div className="flex items-center gap-4 rounded-2xl border border-line bg-cream p-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -112,9 +114,16 @@ export default function StatusSheet({ item, busy, onClose, onSelect }: StatusShe
         {busy ? "Saving for the whole family…" : ""}
       </p>
 
+      {onDelete ? (
+        <button type="button" onClick={() => onDelete(item)} disabled={busy}
+          className="mt-2 min-h-[44px] w-full rounded-2xl px-4 font-semibold text-brand-redInk hover:bg-brand-redSoft disabled:opacity-50">
+          Delete item
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={onClose}
+        disabled={busy}
         className="mt-1 min-h-[52px] w-full rounded-2xl px-4 text-[17px] font-semibold text-muted transition hover:bg-stone"
       >
         Cancel
