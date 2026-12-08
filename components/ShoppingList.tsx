@@ -1,11 +1,12 @@
 "use client";
 
-import { CATEGORIES, STATUS_META } from "@/lib/categories";
+import { STATUS_META } from "@/lib/categories";
 import { formatUpdated } from "@/lib/format";
-import type { HouseholdItem } from "@/lib/types";
+import type { HouseholdItem, PantryCategory } from "@/lib/types";
 
 interface ShoppingListProps {
   items: HouseholdItem[];
+  categories: PantryCategory[];
   checked: Set<string>;
   restocking: boolean;
   onToggle: (id: string) => void;
@@ -15,6 +16,7 @@ interface ShoppingListProps {
 
 export default function ShoppingList({
   items,
+  categories,
   checked,
   restocking,
   onToggle,
@@ -28,10 +30,13 @@ export default function ShoppingList({
       return a.name.localeCompare(b.name);
     });
 
-  const groups = CATEGORIES.map((category) => ({
+  const groups = categories.map((category) => ({
     category,
     rows: toBuy.filter((item) => item.category === category.id),
   })).filter((group) => group.rows.length > 0);
+
+  const ungrouped = toBuy.filter((item) => !categories.some((entry) => entry.id === item.category));
+  if (ungrouped.length) groups.push({ category: { id: "other", label: "Other", emoji: "📦" }, rows: ungrouped });
 
   const checkedCount = toBuy.filter((item) => checked.has(item.id)).length;
   const outCount = toBuy.filter((item) => item.status === "out").length;

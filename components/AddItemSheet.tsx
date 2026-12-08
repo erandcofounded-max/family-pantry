@@ -1,20 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CATEGORIES } from "@/lib/categories";
+import { CATEGORY_NAME_LIMIT } from "@/lib/categories";
 import { uploadItemPhoto } from "@/lib/store";
-import type { CategoryId, NewItemInput } from "@/lib/types";
+import type { CategoryId, NewItemInput, PantryCategory } from "@/lib/types";
 import Sheet from "./Sheet";
 
 interface AddItemSheetProps {
   open: boolean;
   onClose: () => void;
   onAdd: (input: NewItemInput) => Promise<void>;
+  categories: PantryCategory[];
+  onCreateCategory?: (label: string) => Promise<{ category: PantryCategory; created: boolean }>;
 }
 
-export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps) {
+export default function AddItemSheet({ open, onClose, onAdd, categories, onCreateCategory }: AddItemSheetProps) {
   const [name, setName] = useState("");
   const [category, setCategory] = useState<CategoryId>("groceries");
+  const [newCategoryOpen, setNewCategoryOpen] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [categoryNote, setCategoryNote] = useState("");
+  const [addingCategory, setAddingCategory] = useState(false);
+  const categoryInputRef = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +34,9 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
     if (!open) {
       setName("");
       setCategory("groceries");
+      setNewCategoryOpen(false);
+      setCategoryName("");
+      setCategoryNote("");
       setPhoto(null);
       setPreview(null);
       setError(null);
@@ -57,9 +67,35 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
     setPhoto(file);
   };
 
+  useEffect(() => {
+    if (newCategoryOpen) categoryInputRef.current?.focus();
+  }, [newCategoryOpen]);
+
+  const saveCategory = async () => {
+    if (!onCreateCategory || busy || addingCategory) return;
+    setAddingCategory(true);
+    setCategoryNote("");
+    try {
+      const result = await onCreateCategory(categoryName);
+      setCategory(result.category.id);
+      setCategoryNote(result.created ? "Category saved and selected." : "That category already exists. It is now selected.");
+      setCategoryName("");
+      setNewCategoryOpen(false);
+    } catch (categoryError) {
+      setCategoryNote(categoryError instanceof Error ? categoryError.message : "Could not save the category.");
+    } finally {
+      setAddingCategory(false);
+    }
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || addingCategory) return;
+    if (newCategoryOpen) {
+      setCategoryNote("Save the new category or cancel it before adding the item.");
+      categoryInputRef.current?.focus();
+      return;
+    }
     const trimmed = name.trim();
     if (!trimmed) {
       setError("Please type the item name first.");
@@ -91,7 +127,7 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
   };
 
   return (
-    <Sheet open={open} onClose={onClose} eyebrow="New household item" title="Add New Item">
+    <Sheet open={open} onClose={onClose} dismissible={!busy && !addingCategory} eyebrow="New household item" title="Add New Item">
       <form onSubmit={submit}>
         <label htmlFor="item-name" className="block text-[17px] font-bold text-ink">
           What is it?
@@ -109,7 +145,7 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
         <fieldset className="mt-5">
           <legend className="text-[17px] font-bold text-ink">Which section?</legend>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {CATEGORIES.map((option) => {
+            {categories.map((option) => {
               const selected = category === option.id;
               return (
                 <button
@@ -117,6 +153,7 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
                   type="button"
                   onClick={() => setCategory(option.id)}
                   aria-pressed={selected}
+                  disabled={busy || addingCategory}
                   className={`flex min-h-[56px] items-center gap-2 rounded-xl border-2 px-3 text-left text-[16px] font-semibold transition ${
                     selected
                       ? "border-ink bg-ink text-white"
@@ -131,6 +168,42 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
               );
             })}
           </div>
+          {onCreateCategory ? (
+            <>
+              {newCategoryOpen ? (
+                <div className="mt-3 rounded-xl border border-line bg-cream p-3">
+                  <label htmlFor="new-category-name" className="block text-[15px] font-semibold">Category name</label>
+                  <input id="new-category-name" ref={categoryInputRef} value={categoryName}
+                    onChange={(event) => setCategoryName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                        event.preventDefault();
+                        void saveCategory();
+                      }
+                    }}
+                    disabled={addingCategory} autoComplete="off" maxLength={CATEGORY_NAME_LIMIT * 2}
+                    aria-describedby="category-feedback" placeholder="e.g. Freezer"
+                    className="mt-2 min-h-[48px] w-full rounded-xl border-2 border-line bg-white px-3 text-[17px] focus:border-ink focus:outline-none" />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" disabled={addingCategory} onClick={() => void saveCategory()}
+                      className="min-h-[44px] rounded-xl bg-ink px-4 font-semibold text-white disabled:opacity-50">
+                      {addingCategory ? "Saving…" : "Save category"}
+                    </button>
+                    <button type="button" disabled={addingCategory} onClick={() => { setNewCategoryOpen(false); setCategoryNote(""); setCategoryName(""); }}
+                      className="min-h-[44px] rounded-xl px-3 font-semibold text-muted hover:bg-white disabled:opacity-50">
+                      Never mind
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => { setCategoryNote(""); setNewCategoryOpen(true); }}
+                  className="mt-2 min-h-[44px] rounded-xl border border-dashed border-line px-3 font-semibold text-ink hover:bg-cream disabled:opacity-50">
+                  + New category
+                </button>
+              )}
+              <p id="category-feedback" className="mt-1 text-[14px] font-semibold text-muted" role="status">{categoryNote}</p>
+            </>
+          ) : null}
         </fieldset>
 
         <div className="mt-5">
@@ -225,7 +298,7 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
 
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || addingCategory}
           className="mt-1 flex min-h-[60px] w-full items-center justify-center rounded-2xl bg-ink px-4 text-[19px] font-bold text-white transition hover:bg-[#33332F] disabled:opacity-60"
         >
           {busy ? "Saving…" : "Add to Inventory"}
@@ -233,6 +306,7 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
         <button
           type="button"
           onClick={onClose}
+          disabled={busy || addingCategory}
           className="mt-1 min-h-[52px] w-full rounded-2xl px-4 text-[17px] font-semibold text-muted hover:bg-stone"
         >
           Cancel

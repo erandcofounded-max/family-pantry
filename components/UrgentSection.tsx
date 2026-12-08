@@ -1,14 +1,15 @@
 "use client";
 
 import { categoryLabel } from "@/lib/categories";
-import type { HouseholdItem } from "@/lib/types";
+import type { HouseholdItem, PantryCategory } from "@/lib/types";
 
 interface UrgentSectionProps {
   items: HouseholdItem[];
+  categories: PantryCategory[];
   onOpen: (item: HouseholdItem) => void;
 }
 
-export default function UrgentSection({ items, onOpen }: UrgentSectionProps) {
+export default function UrgentSection({ items, onOpen, categories }: UrgentSectionProps) {
   return (
     <section
       aria-labelledby="urgent-heading"
@@ -53,7 +54,7 @@ export default function UrgentSection({ items, onOpen }: UrgentSectionProps) {
                     {item.name}
                   </span>
                   <span className="block text-[14px] text-brand-redInk">
-                    {categoryLabel(item.category)} · needs buying now
+                    {categoryLabel(item.category, categories)} · needs buying now
                   </span>
                 </span>
                 <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 text-brand-red" fill="none" aria-hidden="true">
