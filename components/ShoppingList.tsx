@@ -1,11 +1,12 @@
 "use client";
 
-import { CATEGORIES, STATUS_META } from "@/lib/categories";
+import { CATEGORIES, STATUS_META, STATUS_ORDER } from "@/lib/categories";
 import { formatUpdated } from "@/lib/format";
 import type { HouseholdItem } from "@/lib/types";
 
 interface ShoppingListProps {
   items: HouseholdItem[];
+  categories: typeof CATEGORIES;
   checked: Set<string>;
   restocking: boolean;
   onToggle: (id: string) => void;
@@ -15,20 +16,20 @@ interface ShoppingListProps {
 
 export default function ShoppingList({
   items,
+  categories,
   checked,
   restocking,
   onToggle,
   onRestock,
   onOpen,
 }: ShoppingListProps) {
-  const toBuy = items
-    .filter((item) => item.status !== "in_stock")
+  const toBuy = [...items]
     .sort((a, b) => {
-      if (a.status !== b.status) return a.status === "out" ? -1 : 1;
+      if (a.status !== b.status) return STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status);
       return a.name.localeCompare(b.name);
     });
 
-  const groups = CATEGORIES.map((category) => ({
+  const groups = categories.map((category) => ({
     category,
     rows: toBuy.filter((item) => item.category === category.id),
   })).filter((group) => group.rows.length > 0);
@@ -48,7 +49,8 @@ export default function ShoppingList({
         <p className="mt-2 max-w-xl text-[17px] leading-relaxed text-muted">
           Everything marked <span className="font-semibold text-brand-redInk">OUT NOW</span> or{" "}
           <span className="font-semibold text-brand-amberInk">Running Low</span> lands here
-          automatically.
+          automatically. Tap an item in the pantry and turn on <strong>Buy every month</strong> for essentials.
+          Once restocked, they return next month unless they run low sooner.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-line bg-white px-3 py-1.5 text-[15px] font-semibold">
@@ -79,10 +81,10 @@ export default function ShoppingList({
         </div>
       ) : (
         groups.map((group) => (
-          <section key={group.category.id} className="mt-7" aria-labelledby={`group-${group.category.id}`}>
+          <section key={group.category.id} className="mt-7" aria-labelledby={`group-${encodeURIComponent(group.category.id)}`}>
             <div className="flex items-end justify-between gap-3">
               <h2
-                id={`group-${group.category.id}`}
+                id={`group-${encodeURIComponent(group.category.id)}`}
                 className="flex items-center gap-2 font-display text-[22px] font-bold text-ink"
               >
                 <span aria-hidden="true">{group.category.emoji}</span>
@@ -122,6 +124,7 @@ export default function ShoppingList({
                           }`}
                         >
                           {item.name}
+                          {item.monthly && <span className="block text-sm text-brand-green">Monthly essential</span>}
                         </span>
                         <span className="mt-1 flex flex-wrap items-center gap-2">
                           <span

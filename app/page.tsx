@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { currentMonth, needsPurchase } from "@/lib/shopping";
 import AddItemSheet from "@/components/AddItemSheet";
 import BottomNav, { type TabId } from "@/components/BottomNav";
 import ItemCard from "@/components/ItemCard";
@@ -14,7 +15,9 @@ import {
   fetchItems,
   isSupabaseConfigured,
   subscribeToItems,
-  updateItemStatus,
+  updateItem,
+  fetchCategories,
+  addCategory,
 } from "@/lib/store";
 import type { CategoryId, HouseholdItem, ItemStatus, NewItemInput } from "@/lib/types";
 
@@ -50,6 +53,50 @@ export default function HomePage() {
 
 function HouseholdApp() {
   const [items, setItems] = useState<HouseholdItem[]>([]);
+  const [names, setNames] = useState<string[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [month, setMonth] = useState(currentMonth);
+
+  useEffect(() => {
+    const refresh = () => setMonth(currentMonth());
+    const timer = window.setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
+  const categories = useMemo(() => {
+    const labels = new Set(names);
+    for (const item of items) {
+      if (item.category.startsWith("custom:")) labels.add(categoryLabel(item.category));
+    }
+    return CATEGORIES.concat([...labels].sort().map(label => ({
+      id: `custom:${label}` as CategoryId, label, emoji: "📦", placeholder: label,
+    })));
+  }, [names, items]);
+
+  const createCategory = async () => {
+    const name = window.prompt("New category name (up to 40 characters)")?.trim().replace(/\s+/g, " ");
+    if (!name) return;
+    if (name.length > 40 || ["All Items", ...categories.map(c => c.label)]
+      .some(label => label.toLowerCase() === name.toLowerCase())) {
+      setToast({ tone: "error", message: "Use a unique category name of up to 40 characters." });
+      return;
+    }
+    setCreating(true);
+    try {
+      await addCategory(name);
+      setNames(previous => [...previous, name]);
+      setCategory(`custom:${name}`);
+    } catch (error) {
+      setToast({ tone: "error", message: error instanceof Error ? error.message : "Could not save category." });
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("inventory");
@@ -73,7 +120,9 @@ function HouseholdApp() {
     setLoading(true);
     setLoadError(null);
     try {
-      setItems(await fetchItems());
+      const [inventory, labels] = await Promise.all([fetchItems(), fetchCategories()]);
+      setItems(inventory);
+      setNames(labels);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Something went wrong.");
     } finally {
@@ -88,6 +137,10 @@ function HouseholdApp() {
   // Live changes from the other phones and tablets in the house.
   useEffect(() => {
     return subscribeToItems((event) => {
+      if (event.type === "CATEGORY") {
+        setNames(previous => [...previous, event.name]);
+        return;
+      }
       if (event.type === "DELETE") {
         setItems((current) => current.filter((item) => item.id !== event.id));
         return;
@@ -120,31 +173,60 @@ function HouseholdApp() {
   useEffect(() => {
     if (!activeItem) return;
     const fresh = items.find((item) => item.id === activeItem.id);
-    if (fresh && fresh !== activeItem) setActiveItem(fresh);
+    if (fresh !== activeItem) setActiveItem(fresh ?? null);
   }, [items, activeItem]);
 
   const sorted = useMemo(
     () =>
       [...items].sort((a, b) => {
         const categoryDelta =
-          CATEGORIES.findIndex((entry) => entry.id === a.category) -
-          CATEGORIES.findIndex((entry) => entry.id === b.category);
+          categories.findIndex((entry) => entry.id === a.category) -
+          categories.findIndex((entry) => entry.id === b.category);
         return categoryDelta !== 0 ? categoryDelta : a.name.localeCompare(b.name);
       }),
-    [items],
+    [items, categories],
   );
 
   const outItems = sorted.filter((item) => item.status === "out");
   const lowItems = sorted.filter((item) => item.status === "low");
   const filtered = category === "all" ? sorted : sorted.filter((item) => item.category === category);
-  const buyCount = outItems.length + lowItems.length;
+  const shopping = sorted.filter(item => needsPurchase(item, month));
+  const buyCount = shopping.length;
+
+  useEffect(() => {
+    setChecked(previous => {
+      const next = new Set(items.filter(item => previous.has(item.id) && needsPurchase(item, month))
+        .map(item => item.id));
+      return next.size === previous.size ? previous : next;
+    });
+    setAlertItem(previous => items.find(item => item.id === previous?.id && item.status === "out") ?? null);
+  }, [items, month]);
+
+  const manageItem = async (item: HouseholdItem, remove: boolean) => {
+    if (saving) return;
+    if (remove && !window.confirm(`Delete ${item.name} from the pantry and shopping list for everyone?`)) return;
+    setSaving(true);
+    try {
+      const updated = await updateItem(item.id, remove
+        ? { archived: true }
+        : { monthly: !item.monthly, bought_month: null });
+      setItems(previous => remove ? previous.filter(i => i.id !== item.id) : upsert(previous, updated));
+      setActiveItem(null);
+      setToast({ tone: "success", message: remove ? `${item.name} deleted.`
+        : updated.monthly ? `${item.name} added to every month’s list.` : `${item.name} will only appear when low or out.` });
+    } catch (error) {
+      setToast({ tone: "error", message: error instanceof Error ? error.message : "Could not save." });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleStatus = async (item: HouseholdItem, status: ItemStatus) => {
     if (saving) return;
     setSaving(true);
     ownUpdates.current.set(item.id, Date.now());
     try {
-      const updated = await updateItemStatus(item.id, status);
+      const updated = await updateItem(item.id, { status });
       setItems((current) => upsert(current, updated));
       setActiveItem(null);
       setToast({
@@ -186,7 +268,7 @@ function HouseholdApp() {
   const handleRestock = async () => {
     const ids = Array.from(checked).filter((id) => {
       const item = itemsRef.current.find((entry) => entry.id === id);
-      return item ? item.status !== "in_stock" : false;
+      return item ? needsPurchase(item, month) : false;
     });
     if (ids.length === 0 || restocking) return;
 
@@ -195,7 +277,10 @@ function HouseholdApp() {
       const updated = await Promise.all(
         ids.map((id) => {
           ownUpdates.current.set(id, Date.now());
-          return updateItemStatus(id, "in_stock");
+          const item = itemsRef.current.find(entry => entry.id === id);
+          return updateItem(id, item?.monthly
+            ? { status: "in_stock", bought_month: month }
+            : { status: "in_stock" });
         }),
       );
       setItems((current) => updated.reduce((acc, item) => upsert(acc, item), current));
@@ -278,7 +363,7 @@ function HouseholdApp() {
       ) : null}
 
       {toast ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(164px+env(safe-area-inset-bottom))] z-40 flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(164px+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4">
           <div
             role="status"
             aria-live="polite"
@@ -353,6 +438,10 @@ function HouseholdApp() {
                   </span>
                 ) : null}
               </div>
+              <button type="button" onClick={() => changeTab("list")}
+                className="mt-4 flex w-full items-center justify-between rounded-2xl bg-brand-green p-4 font-bold text-white">
+                Month-end groceries <span>{buyCount} to buy →</span>
+              </button>
             </header>
 
             <UrgentSection items={outItems} onOpen={setActiveItem} />
@@ -370,7 +459,7 @@ function HouseholdApp() {
               >
                 <span aria-hidden="true">🏠</span> All Items
               </button>
-              {CATEGORIES.map((entry) => (
+              {categories.map((entry) => (
                 <button
                   key={entry.id}
                   type="button"
@@ -396,6 +485,12 @@ function HouseholdApp() {
                 ＋
               </span>
               Add New Item
+            </button>
+
+            <button type="button" disabled={creating || loading || !!loadError}
+              onClick={createCategory}
+              className="mt-2 min-h-12 w-full rounded-xl border border-line bg-white font-bold text-brand-green">
+              + Add Category
             </button>
 
             <div className="mt-6 flex items-baseline justify-between gap-3">
@@ -464,7 +559,8 @@ function HouseholdApp() {
           </>
         ) : (
           <ShoppingList
-            items={sorted}
+            items={shopping}
+            categories={categories}
             checked={checked}
             restocking={restocking}
             onToggle={toggleChecked}
@@ -479,13 +575,15 @@ function HouseholdApp() {
       <StatusSheet
         item={activeItem}
         busy={saving}
+        onMonthly={() => activeItem && void manageItem(activeItem, false)}
+        onDelete={() => activeItem && void manageItem(activeItem, true)}
         onClose={() => setActiveItem(null)}
         onSelect={(status) => {
           if (activeItem) void handleStatus(activeItem, status);
         }}
       />
 
-      <AddItemSheet open={addOpen} onClose={() => setAddOpen(false)} onAdd={handleAdd} />
+      <AddItemSheet categories={categories} initialCategory={category === "all" ? "groceries" : category} open={addOpen} onClose={() => setAddOpen(false)} onAdd={handleAdd} />
     </div>
   );
 }

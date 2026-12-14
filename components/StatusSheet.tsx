@@ -34,11 +34,13 @@ const OPTIONS: {
 interface StatusSheetProps {
   item: HouseholdItem | null;
   busy: boolean;
+  onMonthly: () => void;
+  onDelete: () => void;
   onClose: () => void;
   onSelect: (status: ItemStatus) => void;
 }
 
-export default function StatusSheet({ item, busy, onClose, onSelect }: StatusSheetProps) {
+export default function StatusSheet({ item, busy, onClose, onSelect, onMonthly, onDelete }: StatusSheetProps) {
   if (!item) return null;
   const current = STATUS_META[item.status];
 
@@ -62,6 +64,12 @@ export default function StatusSheet({ item, busy, onClose, onSelect }: StatusShe
           </p>
         </div>
       </div>
+
+      <button type="button" onClick={onMonthly} disabled={busy} aria-pressed={!!item.monthly}
+        className="mt-4 flex w-full items-center justify-between rounded-xl border border-brand-greenLine bg-brand-greenSoft p-4 font-bold text-brand-green">
+        Buy every month <span>{item.monthly ? "✓ On" : "Off"}</span>
+      </button>
+      <p className="mt-1 text-sm text-muted">Include in month-end groceries even when stocked.</p>
 
       <p className="mt-5 text-[17px] font-bold text-ink">What&apos;s the situation?</p>
 
@@ -108,6 +116,10 @@ export default function StatusSheet({ item, busy, onClose, onSelect }: StatusShe
         })}
       </div>
 
+      <button type="button" disabled={busy} onClick={onDelete}
+        className="mt-4 min-h-12 w-full rounded-xl border border-brand-redLine font-bold text-brand-redInk">
+        Delete item
+      </button>
       <p className="mt-3 min-h-[24px] text-center text-[15px] font-semibold text-muted" role="status">
         {busy ? "Saving for the whole family…" : ""}
       </p>

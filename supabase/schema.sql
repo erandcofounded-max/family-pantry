@@ -22,6 +22,36 @@ create table if not exists public.household_items (
   updated_at  timestamptz not null default now()
 );
 
+-- Safe to reapply to an existing pantry. Keep removed rows recoverable
+-- without granting anonymous clients permission to delete inventory.
+alter table public.household_items
+  add column if not exists archived boolean not null default false,
+  add column if not exists monthly boolean not null default false,
+  add column if not exists bought_month text,
+  drop constraint if exists household_items_category_check;
+alter table public.household_items add constraint household_items_category_check
+  check (category in ('groceries', 'fridge', 'cleaning', 'bathroom', 'pet')
+         or (left(category, 7) = 'custom:' and char_length(category) between 8 and 47));
+
+create table if not exists public.pantry_categories (
+  name text primary key check (name = trim(name) and char_length(name) between 1 and 40)
+);
+create unique index if not exists pantry_category_name on public.pantry_categories(lower(name));
+alter table public.pantry_categories enable row level security;
+grant select, insert on public.pantry_categories to anon, authenticated;
+drop policy if exists "Read categories" on public.pantry_categories;
+create policy "Read categories" on public.pantry_categories for select to anon, authenticated using (true);
+drop policy if exists "Add categories" on public.pantry_categories;
+create policy "Add categories" on public.pantry_categories for insert to anon, authenticated with check (true);
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime'
+    and schemaname = 'public' and tablename = 'pantry_categories') then
+    alter publication supabase_realtime add table public.pantry_categories;
+  end if;
+end;
+$$;
+
 create index if not exists household_items_category_idx
   on public.household_items (category);
 

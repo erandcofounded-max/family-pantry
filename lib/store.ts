@@ -77,17 +77,43 @@ export async function fetchItems(): Promise<HouseholdItem[]> {
 
   const { data, error } = await supabase
     .from(TABLE)
-    .select("id,name,category,status,image_url,updated_by,updated_at")
+    .select("*")
+    .eq("archived", false)
     .order("updated_at", { ascending: false });
 
   if (error) throw new Error(error.message);
   return (data ?? []) as HouseholdItem[];
 }
 
-export async function updateItemStatus(id: string, status: ItemStatus): Promise<HouseholdItem> {
+const CATEGORY_KEY = "family-pantry-categories-v1";
+const CATEGORY_TABLE = "pantry_categories";
+
+export async function fetchCategories(): Promise<string[]> {
+  const supabase = getClient();
+  if (!supabase) return JSON.parse(localStorage.getItem(CATEGORY_KEY) ?? "[]");
+  const { data, error } = await supabase.from(CATEGORY_TABLE).select("name");
+  if (error) throw new Error(error.message);
+  return data.map(row => row.name);
+}
+
+export async function addCategory(name: string) {
+  const supabase = getClient();
+  if (!supabase) {
+    const names = await fetchCategories();
+    localStorage.setItem(CATEGORY_KEY, JSON.stringify([...names, name]));
+    broadcast({ type: "CATEGORY", name });
+    return;
+  }
+  const { error } = await supabase.from(CATEGORY_TABLE).insert({ name });
+  if (error) throw new Error(error.code === "23505" ? "Category already exists." : error.message);
+}
+
+export async function updateItem(id: string, patch: Partial<Pick<HouseholdItem,
+  "status" | "monthly" | "bought_month" | "archived"
+>>): Promise<HouseholdItem> {
   const supabase = getClient();
   const changes = {
-    status,
+    ...patch,
     updated_at: new Date().toISOString(),
     updated_by: "Family member",
   };
@@ -99,8 +125,14 @@ export async function updateItemStatus(id: string, status: ItemStatus): Promise<
     const updated = { ...items[index], ...changes };
     const next = [...items];
     next[index] = updated;
-    writeLocal(next);
-    broadcast({ type: "UPDATE", item: updated });
+    if (patch.archived) {
+      next.splice(index, 1);
+      writeLocal(next);
+      broadcast({ type: "DELETE", id });
+    } else {
+      writeLocal(next);
+      broadcast({ type: "UPDATE", item: updated });
+    }
     return updated;
   }
 
@@ -108,6 +140,7 @@ export async function updateItemStatus(id: string, status: ItemStatus): Promise<
     .from(TABLE)
     .update(changes)
     .eq("id", id)
+    .eq("archived", false)
     .select()
     .single();
 
@@ -227,6 +260,8 @@ export function subscribeToItems(onEvent: (event: ItemEvent) => void): () => voi
 
   const channel = supabase
     .channel("household-items-feed")
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: CATEGORY_TABLE },
+      ({ new: row }) => onEvent({ type: "CATEGORY", name: row.name }))
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: TABLE },
@@ -237,6 +272,7 @@ export function subscribeToItems(onEvent: (event: ItemEvent) => void): () => voi
         }
         const item = payload.new as HouseholdItem;
         if (!item?.id) return;
+        if (item.archived) return onEvent({ type: "DELETE", id: item.id });
         onEvent({ type: payload.eventType === "INSERT" ? "INSERT" : "UPDATE", item });
       },
     )

@@ -42,6 +42,7 @@ export default function ItemCard({ item, onOpen }: ItemCardProps) {
         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden="true" />
         {meta.label}
       </span>
+      {item.monthly && <span className="mt-2 text-sm font-bold text-brand-green">Every month</span>}
     </button>
   );
 }
