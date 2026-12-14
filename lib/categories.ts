@@ -43,6 +43,7 @@ export const CATEGORY_MAP = Object.fromEntries(
 ) as Record<CategoryId, (typeof CATEGORIES)[number]>;
 
 export function categoryLabel(id: CategoryId): string {
+  if (id.startsWith("custom:")) return id.slice(7);
   return CATEGORY_MAP[id]?.label ?? "Other";
 }
 

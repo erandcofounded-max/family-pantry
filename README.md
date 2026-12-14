@@ -66,3 +66,19 @@ Jasmine Rice, Toilet Paper, Cooking Oil and Coffee Beans.
 
 > The policies are intentionally open for a private household app with no accounts. They are
 > not suitable for a public multi-tenant product.
+
+## Month-end groceries and upgrades
+
+For an existing Supabase pantry, run `supabase/schema.sql` in the SQL Editor
+before deploying this version. It preserves the existing items. Skip the seed file.
+Browser-only pantries keep the original inventory key and need no setup.
+
+- Use **Add Category** to create a section. Select it before adding an item to
+  preselect that section in the form.
+- Open an item and turn on **Buy every month**. It appears once in **Month-end groceries**
+  even when stocked. Check it and tap **Restocked All Checked Items** to finish
+  this month's purchase. It returns next calendar month (device local time).
+  Low and out items always appear, including after a monthly purchase.
+- **Delete item** asks for confirmation. It removes local demo items or sets
+  `archived = true` in Supabase. A database administrator can restore a shared
+  item by setting that flag to false. Uploaded photos are retained.

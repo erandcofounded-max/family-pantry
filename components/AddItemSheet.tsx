@@ -7,12 +7,14 @@ import type { CategoryId, NewItemInput } from "@/lib/types";
 import Sheet from "./Sheet";
 
 interface AddItemSheetProps {
+  categories: typeof CATEGORIES;
+  initialCategory: CategoryId;
   open: boolean;
   onClose: () => void;
   onAdd: (input: NewItemInput) => Promise<void>;
 }
 
-export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps) {
+export default function AddItemSheet({ open, onClose, onAdd, categories, initialCategory }: AddItemSheetProps) {
   const [name, setName] = useState("");
   const [category, setCategory] = useState<CategoryId>("groceries");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -26,14 +28,14 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
   useEffect(() => {
     if (!open) {
       setName("");
-      setCategory("groceries");
+      setCategory(initialCategory);
       setPhoto(null);
       setPreview(null);
       setError(null);
       setBusy(false);
       setProgress("");
     }
-  }, [open]);
+  }, [open, initialCategory]);
 
   useEffect(() => {
     if (!photo) {
@@ -109,7 +111,7 @@ export default function AddItemSheet({ open, onClose, onAdd }: AddItemSheetProps
         <fieldset className="mt-5">
           <legend className="text-[17px] font-bold text-ink">Which section?</legend>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {CATEGORIES.map((option) => {
+            {categories.map((option) => {
               const selected = category === option.id;
               return (
                 <button
